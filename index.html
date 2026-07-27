@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chrono Rangers (Sentai Sandbox)</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #111;
+            color: #fff;
+            font-family: system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            user-select: none;
+        }
+        #gameCanvas {
+            background-color: #222;
+            border: 4px solid #f1c40f;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+        }
+        .ui-panel {
+            margin-top: 10px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        button {
+            background-color: #c0392b;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        button:hover { background-color: #e74c3c; }
+        .cluck-btn { background-color: #d35400; }
+        .cluck-btn.active { background-color: #27ae60; }
+    </style>
+</head>
+<body>
+
+    <div style="text-align: center; margin-bottom: 5px;">
+        <h2 style="margin:0; letter-spacing: 2px; color: #f1c40f;">CHRONO RANGERS: TOTAL DEFENSE</h2>
+        <div id="levelDisplay" style="font-size: 0.9rem; color: #aaa;">Campaign Level: 1 / 36</div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+    <div class="ui-panel">
+        <button onclick="nextLevel()">Advance Level</button>
+        <button id="cluckToggle" class="cluck-btn" onclick="toggleCluckProtocol()">Cluck Protocol: OFF</button>
+    </div>
+
+<script>
+/**
+ * CHRONO RANGERS - Tokusatsu Engine Core
+ * License: CC0-1.0 Universal (Public Domain)
+ * Architecture: 100% Self-Contained Vector Pipeline. Zero External Dependencies.
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Global Control State
+let currentLevel = 1;
+let gamePhase = "SQUAD_BRAWL"; // SQUAD_BRAWL or MEGAZORD_DUEL
+let cluckProtocolActive = false;
+
+// Entities Pools
+let rangers = [];
+let enemies = [];
+let projectiles = [];
+let bossUnit = null;
+
+// Ranger Profiles (Supports up to 10 distinct identification color parameters)
+const RANGER_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22', '#1abc9c', '#e84393', '#fdcb6e', '#6c5ce7'];
+
+function initLevel() {
+    rangers = [];
+    enemies = [];
+    projectiles = [];
+    gamePhase = "SQUAD_BRAWL";
+    document.getElementById('levelDisplay').innerText = `Campaign Level: ${currentLevel} / 36`;
+
+    // 1. Spawn Active Ranger Objects Array (Scale squad count up to 10 based on progression)
+    let activeSquadSize = currentLevel >= 10 ? 10 : (currentLevel >= 5 ? 8 : 5);
+    for (let i = 0; i < activeSquadSize; i++) {
+        rangers.push({
+            id: i,
+            x: 50 + (i * 25),
+            y: 150 + (i * 25),
+            color: RANGER_COLORS[i],
+            hp: 100,
+            size: 12
+        });
+    }
+
+    // 2. Generate Enemy Grunts or Chicken Overrides
+    let enemyCount = 5 + currentLevel * 2;
+    for (let i = 0; i < enemyCount; i++) {
+        enemies.push({
+            x: 500 + Math.random() * 250,
+            y: 50 + Math.random() * 350,
+            hp: 30,
+            isChicken: cluckProtocolActive,
+            eggTimer: Math.random() * 100
+        });
+    }
+
+    // 3. Configure Sector Stage Boss Character
+    bossUnit = {
+        x: 700,
+        y: 225,
+        size: 40,
+        hp: 200 + (currentLevel * 50),
+        maxHp: 200 + (currentLevel * 50),
+        color: '#8e44ad'
+    };
+}
+
+function toggleCluckProtocol() {
+    cluckProtocolActive = !cluckProtocolActive;
+    const btn = document.getElementById('cluckToggle');
+    if (cluckProtocolActive) {
+        btn.innerText = "Cluck Protocol: ON 🐔";
+        btn.classList.add('active');
+    } else {
+        btn.innerText = "Cluck Protocol: OFF";
+        btn.classList.remove('active');
+    }
+    initLevel(); // Instantly recycle system vectors to map fresh values
+}
+
+function nextLevel() {
+    currentLevel = (currentLevel % 36) + 1;
+    initLevel();
+}
+
+// Core Mathematical Collision and State Upkeep Array Loops
+function update() {
+    if (gamePhase === "SQUAD_BRAWL") {
+        // Move enemies slowly toward rangers
+        enemies.forEach(enemy => {
+            if (rangers.length > 0) {
+                let target = rangers[0];
+                let dx = target.x - enemy.x;
+                let dy = target.y - enemy.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist > 2) {
+                    enemy.x += (dx / dist) * 0.8;
+                    enemy.y += (dy / dist) * 0.8;
+                }
+
+                // Easter Egg mechanics: Chicken spawning egg hazard projectiles
+                if (enemy.isChicken) {
+                    enemy.eggTimer--;
+                    if (enemy.eggTimer <= 0) {
+                        projectiles.push({ x: enemy.x, y: enemy.y, type: 'EGG', vx: -2, vy: (Math.random() - 0.5) * 2 });
+                        enemy.eggTimer = 120 + Math.random() * 100;
+                    }
+                }
+            }
+        });
+
+        // Auto-ranger firing array loop logic
+        rangers.forEach(r => {
+            if (Math.random() < 0.02 && enemies.length > 0) {
+                projectiles.push({ x: r.x, y: r.y, type: 'LASER', vx: 5, vy: 0, color: r.color });
+            }
+        });
+
+        // Resolve bullet trajectory matrices
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            let p = projectiles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+
+            if (p.type === 'LASER') {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    let e = enemies[j];
+                    if (Math.abs(p.x - e.x) < 15 && Math.abs(p.y - e.y) < 15) {
+                        e.hp -= 10;
+                        projectiles.splice(i, 1);
+                        if (e.hp <= 0) enemies.splice(j, 1);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Advance branch state loop to giant robot boss duel if trash mobs are purged
+        if (enemies.length === 0) {
+            gamePhase = "MEGAZORD_DUEL";
+            // Combine Rangers array logic safely into one Megazord profile object variable
+            bossUnit.x = 650;
+            bossUnit.y = 150;
+        }
+    } else if (gamePhase === "MEGAZORD_DUEL") {
+        // Simple automated battle loop calculations for Megazord phase
+        if (Math.random() < 0.05) {
+            bossUnit.hp -= 10;
+        }
+        if (bossUnit.hp <= 0) {
+            nextLevel();
+        }
+    }
+}
+
+// Rendering graphics loops pipeline separating drawing completely from logic parameters
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (gamePhase === "SQUAD_BRAWL") {
+        // Draw Squad Rangers
+        rangers.forEach(r => {
+            ctx.fillStyle = r.color;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Draw Adversary Minions (Regular squares or Easter Egg Chickens)
+        enemies.forEach(e => {
+            if (e.isChicken) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, 10, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#e67e22'; // Beak silhouette
+                ctx.fillRect(e.x - 12, e.y - 4, 4, 4);
+            } else {
+                ctx.fillStyle = '#7f8c8d';
+                ctx.fillRect(e.x - 10, e.y - 10, 20, 20);
+            }
+        });
+
+        // Draw Active Flight Projectiles
+        projectiles.forEach(p => {
+            ctx.fillStyle = p.type === 'EGG' ? '#f1c40f' : p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.type === 'EGG' ? 5 : 3, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+    } else if (gamePhase === "MEGAZORD_DUEL") {
+        // Render Split Screen Massive Scaling Robot VS Monster Arena Display Layout
+        ctx.fillStyle = '#2980b9'; // Giant Megazord Vector Object Shape
+        ctx.fillRect(100, 150, 80, 160);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText("MEGAZORD READY", 80, 130);
+
+        ctx.fillStyle = bossUnit.color; // Giant Kaiju Object Shape
+        ctx.fillRect(bossUnit.x, bossUnit.y, bossUnit.size * 2, bossUnit.size * 4);
+        
+        // Render Giant Scale Health Bar Matrices
+        ctx.fillStyle = '#c0392b';
+        ctx.fillRect(200, 40, 400, 20);
+        ctx.fillStyle = '#2ecc71';
+        let healthRatio = bossUnit.hp / bossUnit.maxHp;
+        ctx.fillRect(200, 40, 400 * healthRatio, 20);
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px sans-serif';
+        ctx.fillText("KAIJU BOSS STAGE HEALTH MATRIX", 310, 35);
+    }
+}
+
+function runLoop() {
+    update();
+    draw();
+    requestAnimationFrame(runLoop);
+}
+
+// Fire up base layer vectors
+initLevel();
+runLoop();
+</script>
+</body>
+</html>
